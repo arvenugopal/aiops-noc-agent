@@ -1,0 +1,295 @@
+{
+  "Metadata": {},
+  "Parameters": [
+    {
+      "DefaultValue": "s3://${bucket}/telemetry/curated",
+      "Name": "TelemetryUri",
+      "Type": "String"
+    },
+    {
+      "DefaultValue": "ml.m5.large",
+      "Name": "ProcessingInstanceType",
+      "Type": "String"
+    },
+    {
+      "DefaultValue": "ml.m5.large",
+      "Name": "TrainingInstanceType",
+      "Type": "String"
+    }
+  ],
+  "Steps": [
+    {
+      "Arguments": {
+        "AppSpecification": {
+          "ContainerEntrypoint": [
+            "python3",
+            "-m",
+            "aiops_noc.pipeline.steps",
+            "features"
+          ],
+          "ImageUri": "${image_uri}"
+        },
+        "NetworkConfig": {
+          "EnableNetworkIsolation": true
+        },
+        "ProcessingInputs": [
+          {
+            "InputName": "telemetry",
+            "S3Input": {
+              "LocalPath": "/opt/ml/processing/input",
+              "S3DataDistributionType": "FullyReplicated",
+              "S3DataType": "S3Prefix",
+              "S3InputMode": "File",
+              "S3Uri": {
+                "Get": "Parameters.TelemetryUri"
+              }
+            }
+          }
+        ],
+        "ProcessingOutputConfig": {
+          "KmsKeyId": "${kms_key_arn}",
+          "Outputs": [
+            {
+              "OutputName": "features",
+              "S3Output": {
+                "LocalPath": "/opt/ml/processing/features",
+                "S3UploadMode": "EndOfJob",
+                "S3Uri": "s3://${bucket}/pipeline/features"
+              }
+            }
+          ]
+        },
+        "ProcessingResources": {
+          "ClusterConfig": {
+            "InstanceCount": 1,
+            "InstanceType": {
+              "Get": "Parameters.ProcessingInstanceType"
+            },
+            "VolumeKmsKeyId": "${kms_key_arn}",
+            "VolumeSizeInGB": 30
+          }
+        },
+        "RoleArn": "${role_arn}",
+        "StoppingCondition": {
+          "MaxRuntimeInSeconds": 3600
+        }
+      },
+      "Name": "BuildFeatures",
+      "Type": "Processing"
+    },
+    {
+      "Arguments": {
+        "AlgorithmSpecification": {
+          "ContainerEntrypoint": [
+            "python3",
+            "-m",
+            "aiops_noc.pipeline.steps",
+            "train"
+          ],
+          "TrainingImage": "${image_uri}",
+          "TrainingInputMode": "File"
+        },
+        "EnableNetworkIsolation": true,
+        "InputDataConfig": [
+          {
+            "ChannelName": "train",
+            "DataSource": {
+              "S3DataSource": {
+                "S3DataDistributionType": "FullyReplicated",
+                "S3DataType": "S3Prefix",
+                "S3Uri": "s3://${bucket}/pipeline/features/train"
+              }
+            }
+          },
+          {
+            "ChannelName": "validation",
+            "DataSource": {
+              "S3DataSource": {
+                "S3DataDistributionType": "FullyReplicated",
+                "S3DataType": "S3Prefix",
+                "S3Uri": "s3://${bucket}/pipeline/features/validation"
+              }
+            }
+          }
+        ],
+        "OutputDataConfig": {
+          "KmsKeyId": "${kms_key_arn}",
+          "S3OutputPath": "s3://${bucket}/pipeline/models"
+        },
+        "ResourceConfig": {
+          "InstanceCount": 1,
+          "InstanceType": {
+            "Get": "Parameters.TrainingInstanceType"
+          },
+          "VolumeKmsKeyId": "${kms_key_arn}",
+          "VolumeSizeInGB": 30
+        },
+        "RoleArn": "${role_arn}",
+        "StoppingCondition": {
+          "MaxRuntimeInSeconds": 3600
+        }
+      },
+      "DependsOn": [
+        "BuildFeatures"
+      ],
+      "Name": "Train",
+      "Type": "Training"
+    },
+    {
+      "Arguments": {
+        "AppSpecification": {
+          "ContainerEntrypoint": [
+            "python3",
+            "-m",
+            "aiops_noc.pipeline.steps",
+            "evaluate"
+          ],
+          "ImageUri": "${image_uri}"
+        },
+        "NetworkConfig": {
+          "EnableNetworkIsolation": true
+        },
+        "ProcessingInputs": [
+          {
+            "InputName": "model",
+            "S3Input": {
+              "LocalPath": "/opt/ml/processing/model",
+              "S3DataDistributionType": "FullyReplicated",
+              "S3DataType": "S3Prefix",
+              "S3InputMode": "File",
+              "S3Uri": {
+                "Get": "Steps.Train.ModelArtifacts.S3ModelArtifacts"
+              }
+            }
+          },
+          {
+            "InputName": "test",
+            "S3Input": {
+              "LocalPath": "/opt/ml/processing/test",
+              "S3DataDistributionType": "FullyReplicated",
+              "S3DataType": "S3Prefix",
+              "S3InputMode": "File",
+              "S3Uri": {
+                "Std:Join": {
+                  "On": "/",
+                  "Values": [
+                    {
+                      "Get": "Parameters.TelemetryUri"
+                    },
+                    "test"
+                  ]
+                }
+              }
+            }
+          }
+        ],
+        "ProcessingOutputConfig": {
+          "KmsKeyId": "${kms_key_arn}",
+          "Outputs": [
+            {
+              "OutputName": "evaluation",
+              "S3Output": {
+                "LocalPath": "/opt/ml/processing/evaluation",
+                "S3UploadMode": "EndOfJob",
+                "S3Uri": "s3://${bucket}/pipeline/evaluation"
+              }
+            }
+          ]
+        },
+        "ProcessingResources": {
+          "ClusterConfig": {
+            "InstanceCount": 1,
+            "InstanceType": {
+              "Get": "Parameters.ProcessingInstanceType"
+            },
+            "VolumeKmsKeyId": "${kms_key_arn}",
+            "VolumeSizeInGB": 30
+          }
+        },
+        "RoleArn": "${role_arn}",
+        "StoppingCondition": {
+          "MaxRuntimeInSeconds": 3600
+        }
+      },
+      "DependsOn": [
+        "Train"
+      ],
+      "Name": "Evaluate",
+      "PropertyFiles": [
+        {
+          "FilePath": "evaluation.json",
+          "OutputName": "evaluation",
+          "PropertyFileName": "EvaluationReport"
+        }
+      ],
+      "Type": "Processing"
+    },
+    {
+      "Arguments": {
+        "Conditions": [
+          {
+            "LeftValue": {
+              "Std:JsonGet": {
+                "Path": "gate.passed",
+                "PropertyFile": {
+                  "Get": "Steps.Evaluate.PropertyFiles.EvaluationReport"
+                }
+              }
+            },
+            "RightValue": true,
+            "Type": "Equals"
+          }
+        ],
+        "ElseSteps": [
+          {
+            "Arguments": {
+              "ErrorMessage": "Candidate failed the promotion gate; see evaluation.json for reasons."
+            },
+            "Name": "GateFailed",
+            "Type": "Fail"
+          }
+        ],
+        "IfSteps": [
+          {
+            "Arguments": {
+              "InferenceSpecification": {
+                "Containers": [
+                  {
+                    "Image": "${image_uri}",
+                    "ModelDataUrl": {
+                      "Get": "Steps.Train.ModelArtifacts.S3ModelArtifacts"
+                    }
+                  }
+                ],
+                "SupportedContentTypes": [
+                  "application/json"
+                ],
+                "SupportedResponseMIMETypes": [
+                  "application/json"
+                ]
+              },
+              "ModelApprovalStatus": "PendingManualApproval",
+              "ModelMetrics": {
+                "ModelQuality": {
+                  "Statistics": {
+                    "ContentType": "application/json",
+                    "S3Uri": "s3://${bucket}/pipeline/evaluation/evaluation.json"
+                  }
+                }
+              },
+              "ModelPackageGroupName": "${model_package_group}"
+            },
+            "Name": "RegisterCandidate",
+            "Type": "RegisterModel"
+          }
+        ]
+      },
+      "DependsOn": [
+        "Evaluate"
+      ],
+      "Name": "PromotionGate",
+      "Type": "Condition"
+    }
+  ],
+  "Version": "2020-12-01"
+}

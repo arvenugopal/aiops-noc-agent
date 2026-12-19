@@ -1,0 +1,35 @@
+{
+  "evaluation": "40 hold-out simulated days (seeds 700-739), not used in training or tuning",
+  "model_version": "noc-anomaly-v1",
+  "raw_alarms": 2006,
+  "model_anomalies": 8896,
+  "incidents": 591,
+  "incidents_per_day": 14.8,
+  "raw_alarms_per_day": 50.1,
+  "faults": 240,
+  "root_cause_correct_by_kind": {
+    "fiber_cut": "49/49",
+    "optic_degradation": "47/47",
+    "bgp_policy_change": "46/46",
+    "cpu_runaway": "50/50",
+    "ddos_surge": "48/48"
+  },
+  "benign_incidents": 351,
+  "benign_correctly_left_alone": 351,
+  "proposals": 240,
+  "proposal_risk": {
+    "low": 96,
+    "medium": 46,
+    "high": 98
+  },
+  "precheck_outcomes_in_dry_run": {
+    "dry_run": 240
+  },
+  "minutes_from_fault_start_to_diagnosis_median": 12.0,
+  "optic_fix_proposed_minutes_before_failure": {
+    "median": 35,
+    "min": -5,
+    "max": 51,
+    "count": 47
+  }
+}

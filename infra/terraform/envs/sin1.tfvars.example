@@ -1,0 +1,10 @@
+# Copy to sin1.tfvars and fill in. Nothing here is a secret.
+region             = "ap-southeast-1"
+environment        = "sin1"
+bedrock_model_arn  = "arn:aws:bedrock:ap-southeast-1:111122223333:inference-profile/REPLACE-WITH-YOUR-PROFILE"
+agent_image_uri    = "111122223333.dkr.ecr.ap-southeast-1.amazonaws.com/noc-aiops-sin1-agent:1.0.0"
+pipeline_image_uri = "111122223333.dkr.ecr.ap-southeast-1.amazonaws.com/noc-aiops-sin1-agent:1.0.0"
+budget_alert_email = "noc-platform@example.com"
+agent_subnet_ids         = ["subnet-0123456789abcdef0", "subnet-0fedcba9876543210"]
+agent_security_group_ids = ["sg-0123456789abcdef0"]
+executor_live      = false

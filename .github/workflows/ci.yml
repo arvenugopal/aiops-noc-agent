@@ -1,0 +1,84 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: lint, types, tests (py${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - run: pip install -e ".[dev,aws]"
+      - run: ruff check src tests scripts
+      - run: ruff format --check src tests scripts
+      - run: mypy
+      - run: pytest --cov --cov-report=term --cov-fail-under=85
+
+  model-gate:
+    name: training pipeline and promotion gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e .
+      - name: Train on simulated telemetry; fail the build if the gate rejects the candidate
+        run: |
+          noc train --registry registry
+          python -c "import json,sys; s=json.load(open('registry/last-run/evaluation.json')); print(json.dumps(s, indent=2)); sys.exit(0 if s['gate']['passed'] else 1)"
+      - name: Agent benchmark on 5 hold-out days (root cause accuracy and replay)
+        run: |
+          noc train --registry registry2 --approve-as ci-approver@example.com > /dev/null
+          noc benchmark --registry registry2 --days 5 | tee benchmark.json
+          python -c "import json,sys; s=json.load(open('benchmark.json'))['summary']; sys.exit(0 if s['rca_accuracy']>=0.9 and s['replay_identical']==s['incidents'] and s['faults_with_incident']==s['faults'] else 1)"
+      - name: Pipeline template is current
+        run: |
+          noc render-pipeline --path /tmp/p.json
+          diff /tmp/p.json infra/terraform/pipeline/noc-anomaly-pipeline.json.tftpl
+
+  terraform:
+    name: terraform fmt and validate
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/terraform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+      - run: terraform fmt -check -recursive -diff
+      - run: terraform init -backend=false
+      - run: terraform validate
+
+  image:
+    name: container image builds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          tags: noc-aiops-agent:ci
