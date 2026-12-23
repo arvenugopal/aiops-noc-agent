@@ -56,6 +56,17 @@ jobs:
           noc render-pipeline --path /tmp/p.json
           diff /tmp/p.json infra/terraform/pipeline/noc-anomaly-pipeline.json.tftpl
 
+  console:
+    name: NOC console (browser-side checks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Decision log and proposal hashes verify with the page's own JavaScript
+        run: node --test tests/js/*.test.js
+
   terraform:
     name: terraform fmt and validate
     runs-on: ubuntu-latest

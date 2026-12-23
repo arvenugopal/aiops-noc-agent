@@ -1,10 +1,13 @@
-.PHONY: install test lint demo benchmark cost render lambda-zip image tf-validate
+.PHONY: install test test-js lint demo site web benchmark cost render lambda-zip image tf-validate
 
 install:
 	pip install -e ".[dev,aws]"
 
 test:
 	pytest --cov --cov-report=term-missing
+
+test-js:
+	node --test tests/js/*.test.js
 
 lint:
 	ruff check src tests scripts
@@ -13,6 +16,14 @@ lint:
 
 demo:
 	noc demo --extra-days 2 --out reports/demo.json
+
+# Record the simulated days the NOC console in docs/demo replays.
+site:
+	noc site
+
+# Serve the console locally with freshly recorded days.
+web:
+	noc web
 
 benchmark:
 	noc train --registry registry --approve-as ops.lead@example.com

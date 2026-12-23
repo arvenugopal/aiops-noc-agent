@@ -15,6 +15,17 @@ production service would be, with AWS infrastructure as code for Singapore (ap-s
 has not been deployed, and nothing here claims to run in production. Network data is simulated,
 because real NOC telemetry cannot be published; see [Limits](#limits-and-what-changes-with-real-data).
 
+## Try the NOC console
+
+[**Open the console**](https://arvenugopal.github.io/aiops-noc-agent/demo/): a browser replay of the
+agent working through three simulated days. Watch alarms and model anomalies arrive, open an
+incident to see what the agent checked and why it named that root cause, then approve or reject the
+proposed change yourself. The approval is bound to the proposal's SHA-256, high-risk changes need
+two different engineers, and the decision log is re-verified with SHA-256 in your browser, including
+a button that tampers with a record so you can watch verification fail. Nothing to install, no cloud
+account, no model endpoint: the page is static and every number in it comes from this code
+(`noc site` records it; `noc web` serves it locally for any day you choose).
+
 ## Objective
 
 Show, with working code and measured results, how to take a NOC from alarm-driven firefighting to
@@ -137,8 +148,10 @@ noc train --registry registry --approve-as you@example.com
 noc benchmark --registry registry --days 20 --first-seed 700
 noc drift --registry registry --traffic-growth 0.4   # see drift trigger a retrain
 noc cost --devices 2000 --incidents-per-day 60
+noc web                                    # the NOC console on http://127.0.0.1:8000 (add --seed 405 for another day)
+noc site                                   # re-record the days the console in docs/demo replays
 
-make lint test                             # ruff, mypy, 90+ tests, coverage
+make lint test test-js                     # ruff, mypy, 100+ tests, coverage, browser-side hash checks
 ```
 
 No AWS account, model access or network is needed for any of the above: the agent runs with a
@@ -154,11 +167,12 @@ src/aiops_noc/
   agent/       correlate.py, state.py, tools.py, rca.py, llm.py, agent.py, runbooks.py,
                approval.py, executor.py, guardrails.py, decision_log.py, replay.py
   aws/         lambdas.py, ingest_handler.py, approval_api.py, runtime_app.py, stores.py, signals.py, lake.py
-  benchmark.py, cost.py, cli.py
+  benchmark.py, cost.py, cli.py, site.py (records simulated days for the console)
 infra/terraform/   AWS stack for ap-southeast-1; pipeline/ holds the rendered SageMaker pipeline template
 docs/              case-study.md, architecture.md, operations.md, adr/
+docs/demo/         the NOC console: static page, data.js recorded by `noc site`, noc.js (SHA-256, chain checks)
 reports/           benchmark and model evaluation output
-tests/             unit, integration and end-to-end tests (no AWS account needed)
+tests/             unit, integration and end-to-end tests (no AWS account needed); tests/js for the console
 ```
 
 ## Deploying to AWS

@@ -86,11 +86,12 @@ def run_day(
     model: AnomalyModel,
     reasoner: Reasoner | None = None,
     approve_in_demo: bool = True,
+    log: DecisionLog | None = None,
 ) -> BenchmarkResult:
     alarms = raise_alarms(tel)
     anomalies = score_telemetry(model, tel)
     incidents = correlate(tel.topology, alarms, anomalies)
-    log = DecisionLog()
+    log = log or DecisionLog()
     agent = NocAgent(reasoner or OfflineReasoner(), log)
     gate = ApprovalGate()
     executor = Executor(MockDeviceDriver(), live=False)

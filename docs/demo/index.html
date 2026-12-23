@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI NOC console</title>
+<meta name="claude:search" content="An AI network operations centre console that replays an agent triaging alarms on a simulated data-centre fabric. You watch alarms and model anomalies arrive, open each incident to see the agent's investigation, root cause and proposed runbook change, approve or reject it, and verify the hash-chained decision log. Looks like a steel-grey control-room dashboard with a timeline, an incident queue and a network map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="band top">
+  <div class="wrap head">
+    <div>
+      <h1>AI NOC console</h1>
+      <p class="lede">An agent watches a 16-device data-centre fabric, turns the alarm storm into incidents, finds the root cause and proposes a fix from an approved runbook. Nothing changes until you approve it.</p>
+    </div>
+    <div class="controls">
+      <span class="sim">Simulated network data</span>
+      <label for="day">Day</label>
+      <select id="day"></select>
+      <button id="play" type="button">Replay the day</button>
+    </div>
+  </div>
+  <div class="wrap kpis" id="kpis"></div>
+</header>
+
+<main class="band">
+  <div class="wrap grid">
+    <section class="left" aria-label="Signals and incidents">
+      <div class="panel">
+        <div class="row between"><h2>Signals over the day</h2><span class="clock" id="clock"></span></div>
+        <svg id="tl" role="img" aria-label="Alarms and model anomalies per 15 minutes, with incidents marked"></svg>
+        <p class="key"><span class="sw alarm"></span>NMS alarms <span class="sw anom"></span>Model anomalies <span class="sw inc"></span>Incident investigated</p>
+      </div>
+      <div class="panel">
+        <h2>Incident queue</h2>
+        <ol id="queue" class="queue"></ol>
+      </div>
+    </section>
+    <section class="right panel" id="detail" aria-live="polite"></section>
+  </div>
+</main>
+
+<section class="band logband" aria-label="Decision log">
+  <div class="wrap">
+    <div class="row between wrapgap">
+      <div>
+        <h2>Decision log</h2>
+        <p class="muted">Every signal, tool call, reasoner step, conclusion, proposal, approval and execution is written here first. Each record carries the hash of the one before, so an edit or a deletion shows up when you verify.</p>
+      </div>
+      <div class="row wrapgap">
+        <label class="check"><input type="checkbox" id="allrecs"> Show the whole day</label>
+        <button id="verify" type="button">Verify chain</button>
+        <button id="tamper" type="button" class="ghost">Tamper with a record</button>
+      </div>
+    </div>
+    <p id="chainmsg" class="chainmsg" role="status"></p>
+    <div class="scroll"><table class="log"><thead><tr><th>#</th><th>Incident</th><th>Record</th><th>Hash</th><th>Previous</th></tr></thead><tbody id="logrows"></tbody></table></div>
+  </div>
+</section>
+
+<footer class="band foot">
+  <div class="wrap cols">
+    <div>
+      <h2>What runs behind this page</h2>
+      <p>The data is recorded from the real code in this repository: a threshold NMS raising today's alarms, an Isolation Forest model scoring every interface window, topology-aware correlation, and the agent loop with read-only tools, rule-checked conclusions and a runbook catalogue. The agent here uses the offline reasoner, which speaks the same step protocol as the Amazon Bedrock backend, so the page needs no model endpoint and costs nothing to run.</p>
+      <p>Approvals happen in your browser with the same rules as <code>approval.py</code>: the approval is bound to the SHA-256 of the proposal, high-risk changes need two different engineers, and the agent can never approve itself. What the executor does next (pre-checks, then a dry run) was computed by the same <code>Executor</code> class that runs on AWS. No device is touched.</p>
+    </div>
+    <div>
+      <h2>Limits</h2>
+      <p>All network data is simulated. Root-cause accuracy is measured against fault signatures the rules were written for, so expect lower on a real network, which is why a real rollout starts in shadow mode. The full design, AWS Terraform and cost model are in the repository.</p>
+      <h2>Run it yourself</h2>
+      <pre><code>pip install -e .
+noc web            # this console on http://127.0.0.1:8000, any day you choose with --seed</code></pre>
+      <p><a href="https://github.com/arvenugopal/aiops-noc-agent">Source on GitHub</a></p>
+    </div>
+  </div>
+</footer>
+
+<script src="noc.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

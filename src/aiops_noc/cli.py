@@ -1,20 +1,26 @@
-"""Command line: ``noc demo``, ``noc train``, ``noc benchmark``, ``noc drift``, ``noc render-pipeline``."""
+"""Command line: ``noc demo``, ``noc train``, ``noc benchmark``, ``noc drift``, ``noc cost``, ``noc site``,
+``noc web``, ``noc render-pipeline``."""
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import sys
 import tempfile
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from aiops_noc.benchmark import run_day
 from aiops_noc.cost import Volumes, estimate
 from aiops_noc.pipeline.drift import decide_retrain, measure_drift
 from aiops_noc.pipeline.features import build_features
+from aiops_noc.pipeline.model import AnomalyModel
 from aiops_noc.pipeline.registry import LocalModelRegistry
 from aiops_noc.pipeline.run import PipelineConfig, run_training, simulate_day
 from aiops_noc.pipeline.sagemaker_pipeline import render
+from aiops_noc.site import DEFAULT_DAYS, SITE_DIR, build_pack, copy_site, write_site_data
 from aiops_noc.telemetry.simulator import Simulator
 
 DEFAULT_PIPELINE_PATH = Path("infra/terraform/pipeline/noc-anomaly-pipeline.json.tftpl")
@@ -114,6 +120,49 @@ def cmd_cost(args: argparse.Namespace) -> int:
     return 0
 
 
+def _demo_model(registry: str | None) -> AnomalyModel:
+    """The approved model in ``registry``; with none, train one and approve it as the demo approver."""
+    registry_dir = Path(registry or tempfile.mkdtemp(prefix="noc-registry-"))
+    reg = LocalModelRegistry(registry_dir)
+    if reg.champion() is None:
+        result = run_training(reg, PipelineConfig(), output_dir=registry_dir / "last-run")
+        if result.record.status != "PendingManualApproval":
+            raise SystemExit(f"candidate model was not promotable: {result.summary()}")
+        reg.approve(result.record.version, "ops.lead@example.com")
+    return reg.load()
+
+
+def _days(seeds: list[int] | None) -> tuple[tuple[int, str], ...]:
+    if not seeds:
+        return DEFAULT_DAYS
+    return tuple((s, "Day 1: one fault of each kind" if s == 7 else f"Simulated day, seed {s}") for s in seeds)
+
+
+def cmd_site(args: argparse.Namespace) -> int:
+    pack = build_pack(_demo_model(args.registry), _days(args.seed))
+    path = write_site_data(pack, args.dir)
+    for day in pack["days"]:
+        h = day["headline"]
+        print(
+            f"{day['label']}: {h['raw_alarms']} alarms + {h['anomalies']} anomalies -> {h['incidents']} incidents, "
+            f"faults found {h['faults_with_incident']}/{h['faults']}, log {day['chain']}"
+        )
+    print(f"wrote {path} ({path.stat().st_size // 1024} KB)")
+    return 0
+
+
+def cmd_web(args: argparse.Namespace) -> int:
+    root = Path(tempfile.mkdtemp(prefix="noc-console-"))
+    copy_site(root, args.dir)
+    write_site_data(build_pack(_demo_model(args.registry), _days(args.seed)), root)
+    handler = partial(SimpleHTTPRequestHandler, directory=str(root))
+    with ThreadingHTTPServer((args.host, args.port), handler) as httpd:
+        print(f"NOC console on http://{args.host}:{args.port}/ (simulated data, Ctrl+C to stop)")
+        with contextlib.suppress(KeyboardInterrupt):
+            httpd.serve_forever()
+    return 0
+
+
 def cmd_render(args: argparse.Namespace) -> int:
     path = Path(args.path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -148,6 +197,18 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--devices", type=int, default=2000)
     c.add_argument("--incidents-per-day", type=int, default=60)
     c.set_defaults(fn=cmd_cost)
+    s = sub.add_parser("site", help="record simulated days for the NOC console in docs/demo")
+    s.add_argument("--registry", help="approved model to use; trains and approves a demo model if omitted")
+    s.add_argument("--seed", type=int, action="append", help="day to record (repeatable); default: 7, 401, 402")
+    s.add_argument("--dir", default=str(SITE_DIR))
+    s.set_defaults(fn=cmd_site)
+    w = sub.add_parser("web", help="serve the NOC console locally, recording the chosen days first")
+    w.add_argument("--registry")
+    w.add_argument("--seed", type=int, action="append")
+    w.add_argument("--dir", default=str(SITE_DIR), help="where the console's static files are")
+    w.add_argument("--host", default="127.0.0.1")
+    w.add_argument("--port", type=int, default=8000)
+    w.set_defaults(fn=cmd_web)
     p = sub.add_parser("render-pipeline", help="write the SageMaker pipeline template for Terraform")
     p.add_argument("--path", default=str(DEFAULT_PIPELINE_PATH))
     p.set_defaults(fn=cmd_render)
